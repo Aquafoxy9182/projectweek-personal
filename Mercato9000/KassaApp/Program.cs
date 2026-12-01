@@ -2,113 +2,188 @@ using System.Globalization;
 using WinkelDomein;
 using BetaalSysteemMock;
 using System.Runtime.CompilerServices;
+using System.ComponentModel;
+using System.Security.Cryptography;
 
 namespace KassaApp;
 
-public class Ticked
+//exual ticket
+public class Ticked(string tickedId)
 {
-    public string Barcode;
-    public string Naam;
-    public string Prijs;
-    public string Btw;
-    public string Aantal;
-
+    string aantal = "1";
     public List<List<string>> Producten = new List<List<string>>();
 
     public void getInfo(string barcode)
     {
-        string[] info = File.ReadAllLines("C:\\Users\\aqua\\Documents\\Mercato9000\\data\\producten.csv");
+        string path = Path.Combine(
+            AppContext.BaseDirectory,
+            "..", "..", "..", "..",
+            "data",
+            "producten.csv"
+        );
 
-        List<string> Product = new List<string>();
+        string[] info = File.ReadAllLines(path);
+
         foreach (string line in info)
         {
             string[] values = line.Split(';');
+
             if (values[0] == barcode)
             {
-                Product.Add(values[1]);
-                Product.Add(values[2]);
-                Product.Add(values[3]);
+                List<string> Product = new List<string>();
+
+                Product.Add(values[0]);//barcode
+                Product.Add(values[1]);//name
+                Product.Add(values[2]);//price
+                Product.Add(values[3]);//btw
+                Product.Add(tickedId);
+                Product.Add(aantal);
+
+                Producten.Add(Product);
+
+                return;
             }
-        }
-        Producten.Add(Product);
+        }   
     }
 }
 
 public class Program
 {
-    public static void tickedScreen(string totaal, string ticketId, string prijs, string naam, int aantal, string txt)
+    public static void startupCVSCorecet()
     {
-        int lineLenght = 40;
-        txt += $"Naam: {naam} Prijs: {prijs} Aantal: {aantal}\n `";
-        //base info screen
-        for (int line = 0; line < lineLenght; line++)
+            int count = 0;
+            string path = Path.Combine(
+            AppContext.BaseDirectory,
+            "..", "..", "..", "..",
+            "data",
+            "producten.csv"
+        );
+
+        string[] info = File.ReadAllLines(path);
+
+        foreach (string line in info)
         {
-            Console.Write("-");
+            count += 1;
         }
-        Console.WriteLine("");
-        Console.WriteLine($"MERCATO 9000");
-        Console.WriteLine($"Orderingsnummer: {ticketId}");
-        DateTime now = DateTime.Now;
-        Console.WriteLine($"Datum en tijd: {now}");
-        for (int line = 0; line < lineLenght; line++)
-        {
-            Console.Write("-");
-        }
-        Console.WriteLine("");
-        Console.Write(txt);
+        Console.WriteLine($"lines in  vsc bestand {count}");
     }
-    public static void Main(string[] args)
+    //ticket show screen
+    public static void tickedScreen(Ticked ticked1)
     {
-        string txt = "";
+        Console.Clear();
+        int lineLenght = 40;
+        
+
+        for (int line = 0; line < lineLenght; line++)
+        Console.Write("-");
+
+        Console.WriteLine("\nMERCATO 9000");
+        Console.WriteLine($"Orderingsnummer: {ticked1.Producten[0][4]}");
+        Console.WriteLine($"Datum en tijd: {DateTime.Now}");
+
+        for (int line = 0; line < lineLenght; line++)
+        Console.Write("-");
+
+        Console.WriteLine("\n");
+
         decimal totaal = 0;
 
-        string ticketId = Guid.NewGuid().ToString();
-
-        Ticked ticked1 = new Ticked();
-
-        while (true)
+        foreach (List<string> product in ticked1.Producten)
         {
-            Console.WriteLine("Voer de barcode in (of typ exit):");
+            string naam = product[1];
+            string prijs = product[2];
+            string btw = product[3];
+            string aantal = product[5];
 
-            string barcode = Console.ReadLine();
+            decimal productPrijs = decimal.Parse(
+                prijs,
+                CultureInfo.InvariantCulture
+            );
 
-            if (barcode.ToLower() == "exit")
+            decimal btwPercentage = decimal.Parse(
+                btw,
+                CultureInfo.InvariantCulture
+            );
+
+            decimal aantaldec = decimal.Parse(aantal);
+
+            decimal productPrijsInc = (productPrijs * aantaldec) + (productPrijs /  100) * btwPercentage;
+
+            totaal += productPrijsInc;
+
+            Console.WriteLine($"x{aantal} Naam: {naam}");
+            Console.WriteLine($"Prijs: €{productPrijs:F2}      {btwPercentage:f2}%");
+            Console.WriteLine("------------------------------");
+        }
+
+        Console.WriteLine($"TOTAAL INC: €{totaal:F2}");
+    }
+
+    //checks if dubble than prints
+    public static void IsDubbleAndAdd(string barcode,Ticked ticked1)
+    {
+        bool isdubble = false;
+        foreach (List<string> product in ticked1.Producten)
+        {
+            string barcodeOld = product[0];
+            if (barcode == barcodeOld)
             {
+                string aantal = product[5];
+                int aantalCount = int.Parse(aantal);
+                aantalCount += 1;
+                product[5] = aantalCount.ToString();
+
+                isdubble = true;
                 break;
             }
 
+        }
+        if (isdubble == false)
+        {
             ticked1.getInfo(barcode);
+        }
+    }
 
-            if (ticked1.Producten.Count > 0)
-            {
-                List<string> productInfo = ticked1.Producten.Last();
+    //addfunction
+    public static void add(string barcode,Ticked ticked1)
+    {
+        int barcodelengt = barcode.Length;
+        if(barcodelengt <= 3)
+        {
+            int aantal = int.Parse(barcode);
+            int aantalCount = int.Parse(ticked1.Producten.Last()[5]);
+            aantalCount += aantal;
+            ticked1.Producten.Last()[5] = aantalCount.ToString();
+        }
+        else
+        {
+            ticked1.getInfo(barcode);
+        }
+    }
 
-                string naam = productInfo[0];
-                string prijs = productInfo[1];
-                string btw = productInfo[2];
+    //makes tickeds
+    public static Ticked tickedMaker(int id)
+    {   
+        string tickedId = id.ToString();
+        Ticked ticked1 = new Ticked(tickedId);
 
-                int aantal = 1;
+        return ticked1;
+    }
 
-                decimal productPrijs = decimal.Parse(
-                    prijs,
-                    CultureInfo.InvariantCulture
-                );
+    //start main program
+    public static void Main(string[] args)
+    {   
+        int id = 0;
+        id += 1;
 
-                totaal += productPrijs * aantal;
+        Ticked ticked1 = tickedMaker(id);
 
-                tickedScreen(
-                    totaal.ToString("F2"),
-                    ticketId,
-                    prijs,
-                    naam,
-                    aantal,
-                    txt
-                );
-            }
-            else
-            {
-                Console.WriteLine("Product niet gevonden.");
-            }
+        while (true)
+        {
+            Console.WriteLine("geef een barcode in: ");
+            string input = Console.ReadLine();
+
+            IsDubbleAndAdd(input, ticked1);
         }
     }
 }
